@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dota 2 Draft & Itemization Assistant — D2PT & Dotabuff (Patch 7.42a)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        dota: {
+                            bg: '#0b0e14',
+                            panel: '#131822',
+                            card: '#19202e',
+                            border: '#263147',
+                            gold: '#f59e0b',
+                            d2pt: '#38bdf8',
+                            db: '#fb7185',
+                            radiant: '#2ecc71',
+                            dire: '#e74c3c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0e14;
+            background-image: 
+                radial-gradient(circle at 12% 8%, rgba(46, 204, 113, 0.08) 0%, transparent 32%),
+                radial-gradient(circle at 88% 8%, rgba(231, 76, 60, 0.08) 0%, transparent 32%),
+                radial-gradient(circle at 50% 95%, rgba(56, 189, 248, 0.06) 0%, transparent 42%);
+            color: #e2e8f0;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111620;
+            border-radius: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2b3850;
+            border-radius: 6px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #38bdf8;
+        }
+        .tier-S { background: linear-gradient(135deg, rgba(245,158,11,0.22), rgba(217,119,6,0.1)); border-color: rgba(245,158,11,0.55); color: #fbbf24; }
+        .tier-A { background: linear-gradient(135deg, rgba(46,204,113,0.2), rgba(16,185,129,0.08)); border-color: rgba(46,204,113,0.45); color: #34d399; }
+        .tier-B { background: linear-gradient(135deg, rgba(56,189,248,0.2), rgba(14,165,233,0.08)); border-color: rgba(56,189,248,0.45); color: #38bdf8; }
+        .tier-C { background: rgba(148,163,184,0.14); border-color: rgba(148,163,184,0.3); color: #cbd5e1; }
+        .tier-D { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.3); color: #fca5a5; }
+        .slot-my-target {
+            box-shadow: 0 0 0 2px #f59e0b, 0 0 18px -2px rgba(245, 158, 11, 0.45);
+            border-color: #f59e0b !important;
+        }
+        .hero-card-hover:hover .quick-pick-overlay {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200 pb-14">
+
+    <!-- Контейнер всплывающих уведомлений (без alert) -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+    <!-- ВЕРХНЯЯ ШАПКА: Источник данных (D2PT / Dotabuff) и статус синхронизации -->
+    <header class="sticky top-0 z-40 backdrop-blur-md bg-[#0b0e14]/95 border-b border-dota-border shadow-lg">
+        <div class="max-w-[1540px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <!-- Логотип -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-red-600 via-amber-500 to-sky-600 p-[1.5px] shadow-lg">
+                    <div class="w-full h-full bg-[#0f141e] rounded-[10px] flex items-center justify-center">
+                        <i class="fa-solid fa-chess-knight text-amber-400 text-lg"></i>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-base sm:text-lg font-black tracking-tight text-white">
+                            DOTA 2 <span class="text-sky-400">PRO</span><span class="text-amber-400">DRAFT</span>
+                        </h1>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            Patch 7.42a • 128 Героев
+                        </span>
+                        <span id="apiStatusBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
+                            <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                            <span id="apiStatusText">Синхронизация базы...</span>
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">
+                        Аналитика контрпиков и сборок на основе <a href="https://dota2protracker.com" target="_blank" rel="noopener" class="text-sky-400 hover:underline">Dota2ProTracker (7000+ MMR)</a> и <a href="https://www.dotabuff.com/heroes" target="_blank" rel="noopener" class="text-rose-400 hover:underline">Dotabuff Heroes</a>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Переключатель движка аналитики -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="bg-[#0e131c] p-1 rounded-xl border border-dota-border flex items-center gap-1" title="Выберите источник весов для расчёта контрпиков и меты">
+                    <button onclick="setDataSource('hybrid')" id="srcBtn-hybrid" class="src-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-layer-group text-amber-400"></i> Гибрид (D2PT + DB)
+                    </button>
+                    <button onclick="setDataSource('d2pt')" id="srcBtn-d2pt" class="src-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-bolt text-sky-400"></i> D2PT 7000+
+                    </button>
+                    <button onclick="setDataSource('dotabuff')" id="srcBtn-dotabuff" class="src-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-chart-pie text-rose-400"></i> Dotabuff All
+                    </button>
+                </div>
+
+                <button onclick="loadDemoDraft()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Пример 7.42a
+                </button>
+                <button onclick="resetDraft()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/50 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-trash-can"></i> Сброс
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ -->
+    <main class="max-w-[1540px] mx-auto px-3 sm:px-6 pt-4 space-y-5">
+
+        <!-- 1. ДОСКА ДРАФТА 5v5 + ИНДИКАТОР ШАНСА ПОБЕДЫ И БАЛАНСА КОМАНДЫ -->
+        <section class="bg-dota-panel border border-dota-border rounded-2xl p-3.5 sm:p-5 shadow-2xl">
+            <!-- Полоса преимущества драфта (Draft Advantage) -->
+            <div class="mb-4 bg-[#0d1119] border border-slate-800/90 rounded-xl p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+                    <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-emerald-400 uppercase tracking-wider">Своя команда (Radiant)</span>
+                        <span id="radiantWinProb" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold border border-emerald-500/30">50.0%</span>
+                    </div>
+                    <div id="draftVerdictText" class="text-slate-300 font-medium text-center text-xs">
+                        Добавьте героев союзников и врагов для расчёта преимущества по Dotabuff & D2PT
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="direWinProb" class="px-2 py-0.5 rounded bg-red-500/15 text-red-300 font-bold border border-red-500/30">50.0%</span>
+                        <span class="font-extrabold text-red-400 uppercase tracking-wider">Враги (Dire)</span>
+                    </div>
+                </div>
+                <div class="w-full h-2.5 bg-red-950/70 rounded-full overflow-hidden flex border border-slate-800">
+                    <div id="draftAdvantageBar" class="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 transition-all duration-500" style="width: 50%"></div>
+                </div>
+            </div>
+
+            <!-- Слоты 5v5 -->
+            <div class="grid grid-cols-1 xl:grid-cols-11 gap-4 items-stretch">
+                <!-- СОЮЗНИКИ (5 слотов по ролям) -->
+                <div class="xl:col-span-5 bg-gradient-to-b from-emerald-950/25 to-[#0f141e] border border-emerald-800/40 rounded-xl p-3">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-400">Моя команда (Клик по слоту = Моя роль/герой)</h2>
+                        </div>
+                        <span id="allyCountLabel" class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">0 / 5</span>
+                    </div>
+                    <div id="alliesSlotsContainer" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+                </div>
+
+                <!-- ЦЕНТР: Баланс атрибутов нашего пика -->
+                <div class="xl:col-span-1 flex flex-col justify-center bg-[#0e131d] border border-dota-border rounded-xl p-2.5 text-[11px] space-y-2">
+                    <div class="text-center font-black text-amber-400 text-xs tracking-widest border-b border-slate-800 pb-1">БАЛАНС ПИКА</div>
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-0.5"><span>Контроль</span><span id="statDisableVal" class="text-slate-200 font-bold">0%</span></div>
+                        <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statDisableBar" class="h-full bg-sky-400 transition-all" style="width:0%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-0.5"><span>Фронтлейн</span><span id="statTankVal" class="text-slate-200 font-bold">0%</span></div>
+                        <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statTankBar" class="h-full bg-emerald-400 transition-all" style="width:0%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-0.5"><span>Пуш / Рошан</span><span id="statPushVal" class="text-slate-200 font-bold">0%</span></div>
+                        <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="statPushBar" class="h-full bg-amber-400 transition-all" style="width:0%"></div></div>
+                    </div>
+                    <div id="teamNeedsHint" class="text-[10px] text-amber-300/90 leading-tight pt-1 border-t border-slate-800/80 text-center">
+                        Пик пуст
+                    </div>
+                </div>
+
+                <!-- ВРАГИ (5 слотов) -->
+                <div class="xl:col-span-5 bg-gradient-to-b from-red-950/25 to-[#0f141e] border border-red-800/40 rounded-xl p-3">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                            <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-red-400">Вражеская команда (Контрпикаем их)</h2>
+                        </div>
+                        <span id="enemyCountLabel" class="text-[11px] font-bold px-2 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/20">0 / 5</span>
+                    </div>
+                    <div id="enemiesSlotsContainer" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+                </div>
+            </div>
+
+            <!-- ПАНЕЛЬ ВЫБОРА МОЕЙ ПОЗИЦИИ И ТЕКУЩЕЙ ИГРОВОЙ СИТУАЦИИ -->
+            <div class="mt-4 pt-3.5 border-t border-dota-border grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                <!-- Фильтр роли для рекомендаций и сборки -->
+                <div class="lg:col-span-5">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-crosshairs text-amber-400"></i> Кого и на какую роль подбираем / собираем:
+                    </div>
+                    <div id="myRoleButtons" class="flex flex-wrap gap-1.5">
+                        <button onclick="selectMyRole('all')" data-role="all" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Все роли</button>
+                        <button onclick="selectMyRole(1)" data-role="1" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Pos 1 • Керри</button>
+                        <button onclick="selectMyRole(2)" data-role="2" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Pos 2 • Мид</button>
+                        <button onclick="selectMyRole(3)" data-role="3" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Pos 3 • Оффлейн</button>
+                        <button onclick="selectMyRole(4)" data-role="4" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Pos 4 • Четвёрка</button>
+                        <button onclick="selectMyRole(5)" data-role="5" class="my-role-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition">Pos 5 • Пятёрка</button>
+                    </div>
+                </div>
+
+                <!-- Переключатели игровой ситуации (влияют на итемизацию в реальном времени) -->
+                <div class="lg:col-span-7">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-sliders text-sky-400"></i> Конкретная ситуация в матче (адаптирует сборку предметов):
+                    </div>
+                    <div id="situationToggles" class="flex flex-wrap gap-1.5">
+                        <button onclick="toggleSituation('hardLane')" data-sit="hardLane" class="sit-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-[#0f1520] text-slate-300 hover:border-amber-400/60 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-heart text-rose-400"></i> Тяжёлая линия / Харасс
+                        </button>
+                        <button onclick="toggleSituation('snowball')" data-sit="snowball" class="sit-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-[#0f1520] text-slate-300 hover:border-amber-400/60 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-fire text-amber-400"></i> Сноуболим / Доминация
+                        </button>
+                        <button onclick="toggleSituation('behind')" data-sit="behind" class="sit-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-[#0f1520] text-slate-300 hover:border-amber-400/60 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-life-ring text-sky-400"></i> Играем 2-м номером / Камбэк
+                        </button>
+                        <button onclick="toggleSituation('highground')" data-sit="highground" class="sit-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-[#0f1520] text-slate-300 hover:border-amber-400/60 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-chess-rook text-emerald-400"></i> Пуш ХГ / Рошан
+                        </button>
+                        <button onclick="toggleSituation('ultraLate')" data-sit="ultraLate" class="sit-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-[#0f1520] text-slate-300 hover:border-amber-400/60 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-hourglass-end text-purple-400"></i> Глубокий лейт 50+ мин
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. РАБОЧАЯ ОБЛАСТЬ: СЛЕВА ПУЛ ГЕРОЕВ (128), СПРАВА РЕКОМЕНДАЦИИ ПИКА И СБОРКА ПРЕДМЕТОВ -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+            <!-- ЛЕВАЯ КОЛОНКА: ИНТЕРАКТИВНЫЙ ПУЛ 128 ГЕРОЕВ (D2PT & DOTABUFF STATS) -->
+            <section class="xl:col-span-5 bg-dota-panel border border-dota-border rounded-2xl p-4 shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-grip text-sky-400"></i> Пул героев <span id="heroPoolCount" class="text-xs font-semibold text-slate-400">(128)</span>
+                    </h2>
+                    <!-- Сортировка -->
+                    <div class="flex items-center gap-1.5 text-xs">
+                        <span class="text-slate-400">Сорт.:</span>
+                        <select id="poolSortSelect" onchange="renderHeroPool()" class="bg-[#0d121b] border border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-200 focus:outline-none focus:border-sky-500">
+                            <option value="d2pt">D2PT Rating (7000+)</option>
+                            <option value="db_wr">Dotabuff Winrate %</option>
+                            <option value="pickrate">Популярность (Pick %)</option>
+                            <option value="name">По алфавиту (A–Z)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Поиск по имени и русскому сленгу -->
+                <div class="relative mb-3">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input id="heroSearchInput" oninput="renderHeroPool()" type="text" placeholder="Поиск: вк, сф, абаддон, kez, bex, largo, цм..." class="w-full bg-[#0c1018] border border-slate-700/90 focus:border-sky-400 rounded-xl pl-8 pr-8 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none transition">
+                    <button onclick="clearHeroSearch()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Фильтры по атрибуту и позиции -->
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+                    <div class="flex items-center gap-1">
+                        <button onclick="setAttrFilter('all')" data-attr="all" class="attr-btn px-2 py-1 rounded-lg font-bold border border-sky-500/50 bg-sky-500/15 text-sky-300">Все</button>
+                        <button onclick="setAttrFilter('str')" data-attr="str" class="attr-btn px-2 py-1 rounded-lg font-bold border border-slate-700 bg-[#0e131c] text-red-400 hover:border-red-500/50" title="Сила">STR</button>
+                        <button onclick="setAttrFilter('agi')" data-attr="agi" class="attr-btn px-2 py-1 rounded-lg font-bold border border-slate-700 bg-[#0e131c] text-emerald-400 hover:border-emerald-500/50" title="Ловкость">AGI</button>
+                        <button onclick="setAttrFilter('int')" data-attr="int" class="attr-btn px-2 py-1 rounded-lg font-bold border border-slate-700 bg-[#0e131c] text-sky-400 hover:border-sky-500/50" title="Интеллект">INT</button>
+                        <button onclick="setAttrFilter('all_attr')" data-attr="all_attr" class="attr-btn px-2 py-1 rounded-lg font-bold border border-slate-700 bg-[#0e131c] text-amber-300 hover:border-amber-500/50" title="Универсалы">UNI</button>
+                    </div>
+                    <div class="text-[11px] text-slate-400">
+                        Наведите: <span class="text-emerald-400 font-bold">+Свой</span> / <span class="text-red-400 font-bold">+Враг</span>
+                    </div>
+                </div>
+
+                <!-- Сетка героев -->
+                <div id="heroPoolGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-4 gap-2 max-h-[690px] overflow-y-auto pr-1">
+                    <!-- Карточки рендерятся JS -->
+                </div>
+            </section>
+
+            <!-- ПРАВАЯ КОЛОНКА: 1) КОГО ЛУЧШЕ ВЗЯТЬ (КОНТРПИКИ + СИНЕРГИЯ)  2) ЧТО СОБИРАТЬ В ЭТОТ ПИК -->
+            <div class="xl:col-span-7 space-y-5">
+
+                <!-- БЛОК А: КОГО ЛУЧШЕ ВЗЯТЬ (ТОП-8 РЕКОМЕНДАЦИЙ D2PT + DOTABUFF) -->
+                <section class="bg-dota-panel border border-dota-border rounded-2xl p-4 sm:p-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-crown text-amber-400"></i> Кого лучше взять в этот пик
+                                <span id="recRoleSubtitle" class="text-xs font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">Все позиции</span>
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">
+                                Расчёт сочетает <span class="text-sky-400 font-semibold">D2PT Rating</span>, <span class="text-rose-400 font-semibold">Dotabuff Counter Advantage %</span> против пикнутых врагов и закрытие дыр вашего драфта.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="recommendationsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Топ-8 карточек рекомендаций -->
+                    </div>
+                </section>
+
+                <!-- БЛОК Б: ЧТО СОБИРАТЬ В КОНКРЕТНЫЙ ПИК И СИТУАЦИЮ (ITEMIZATION ENGINE) -->
+                <section id="itemizationSection" class="bg-dota-panel border border-dota-border rounded-2xl p-4 sm:p-5 shadow-xl">
+                    <div id="itemizationContainer">
+                        <!-- Динамически рендерится под выбранного "Моего героя" и его позицию -->
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- ФУТЕР С ПРЯМЫМИ ССЫЛКАМИ НА ИСТОЧНИКИ -->
+    <footer class="max-w-[1540px] mx-auto px-4 sm:px-6 mt-10 pt-5 border-t border-slate-800/80 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            Dota 2 Draft & Itemization Assistant • Данные синхронизированы со структурой <a href="https://dota2protracker.com" target="_blank" rel="noopener" class="text-sky-400 hover:underline font-semibold">Dota2ProTracker</a>, <a href="https://www.dotabuff.com/heroes" target="_blank" rel="noopener" class="text-rose-400 hover:underline font-semibold">Dotabuff</a> и OpenDota Live API (Patch 7.42a).
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="https://dota2protracker.com/meta" target="_blank" rel="noopener" class="hover:text-sky-300 transition"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>D2PT Meta</a>
+            <a href="https://www.dotabuff.com/heroes/winning" target="_blank" rel="noopener" class="hover:text-rose-300 transition"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>Dotabuff Winrates</a>
+        </div>
+    </footer>
+
+    <!-- ==================== JAVASCRIPT ЯДРО ПРИЛОЖЕНИЯ ==================== -->
+    <script>
+    // =========================================================================
+    // 1. БАЗА ПРЕДМЕТОВ DOTA 2 (ИКОНКИ VALVE CDN + СТОИМОСТЬ + НАЗВАНИЯ)
+    // =========================================================================
+    const ITEM_CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/';
+    const HERO_CDN = 'https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/';
+
+    const ITEMS_DB = {
+        tango: { name: 'Tango', cost: 90 },
+        branches: { name: 'Iron Branch', cost: 50 },
+        magic_stick: { name: 'Magic Stick', cost: 200 },
+        magic_wand: { name: 'Magic Wand', cost: 450 },
+        quelling_blade: { name: 'Quelling Blade', cost: 100 },
+        faerie_fire: { name: 'Faerie Fire', cost: 65 },
+        blood_grenade: { name: 'Blood Grenade', cost: 50 },
+        infused_raindrop: { name: 'Infused Raindrops', cost: 225 },
+        bottle: { name: 'Bottle', cost: 675 },
+        bracer: { name: 'Bracer', cost: 505 },
+        wraith_band: { name: 'Wraith Band', cost: 505 },
+        null_talisman: { name: 'Null Talisman', cost: 505 },
+        soul_ring: { name: 'Soul Ring', cost: 805 },
+        orb_of_corrosion: { name: 'Orb of Corrosion', cost: 925 },
+        falcon_blade: { name: 'Falcon Blade', cost: 1125 },
+        boots: { name: 'Boots of Speed', cost: 500 },
+        power_treads: { name: 'Power Treads', cost: 1400 },
+        phase_boots: { name: 'Phase Boots', cost: 1500 },
+        arcane_boots: { name: 'Arcane Boots', cost: 1300 },
+        tranquil_boots: { name: 'Tranquil Boots', cost: 925 },
+        boots_of_bearing: { name: 'Boots of Bearing', cost: 4275 },
+        guardian_greaves: { name: 'Guardian Greaves', cost: 4950 },
+        travel_boots: { name: 'Boots of Travel', cost: 2500 },
+        hand_of_midas: { name: 'Hand of Midas', cost: 2200 },
+        mask_of_madness: { name: 'Mask of Madness', cost: 1900 },
+        vladmir: { name: "Vladmir's Offering", cost: 2200 },
+        helm_of_the_dominator: { name: 'Helm of the Dominator', cost: 2625 },
+        helm_of_the_overlord: { name: 'Helm of the Overlord', cost: 5725 },
+        bfury: { name: 'Battle Fury', cost: 4100 },
+        maelstrom: { name: 'Maelstrom', cost: 2950 },
+        mjollnir: { name: 'Mjollnir', cost: 5500 },
+        gleipnir: { name: 'Gleipnir', cost: 5750 },
+        radiance: { name: 'Radiance', cost: 4700 },
+        armlet: { name: 'Armlet of Mordiggian', cost: 2500 },
+        echo_sabre: { name: 'Echo Sabre', cost: 2700 },
+        harpoon: { name: 'Harpoon', cost: 4700 },
+        diffusal_blade: { name: 'Diffusal Blade', cost: 2500 },
+        disperser: { name: 'Disperser', cost: 6100 },
+        desolator: { name: 'Desolator', cost: 3500 },
+        crystalys: { name: 'Crystalys', cost: 2000 },
+        greater_crit: { name: 'Daedalus', cost: 5100 },
+        monkey_king_bar: { name: 'Monkey King Bar', cost: 4700 },
+        butterfly: { name: 'Butterfly', cost: 5450 },
+        satanic: { name: 'Satanic', cost: 5050 },
+        skadi: { name: 'Eye of Skadi', cost: 5300 },
+        sange_and_yasha: { name: 'Sange and Yasha', cost: 4100 },
+        kaya_and_sange: { name: 'Kaya and Sange', cost: 4100 },
+        manta: { name: 'Manta Style', cost: 4650 },
+        illusionists_cape: { name: 'Dragon Lance', cost: 1900 },
+        dragon_lance: { name: 'Dragon Lance', cost: 1900 },
+        hurricane_pike: { name: 'Hurricane Pike', cost: 4450 },
+        invis_sword: { name: 'Shadow Blade', cost: 3000 },
+        silver_edge: { name: 'Silver Edge', cost: 5450 },
+        nullifier: { name: 'Nullifier', cost: 4375 },
+        abyssal_blade: { name: 'Abyssal Blade', cost: 6250 },
+        basher: { name: 'Skull Basher', cost: 2875 },
+        Mage_Slayer: { name: 'Mage Slayer', cost: 2625 },
+        mage_slayer: { name: 'Mage Slayer', cost: 2625 },
+        witch_blade: { name: 'Witch Blade', cost: 2775 },
+        parasma: { name: 'Parasma', cost: 5575 },
+        orchid: { name: 'Orchid Malevolence', cost: 3475 },
+        bloodthorn: { name: 'Bloodthorn', cost: 6825 },
+        black_king_bar: { name: 'Black King Bar', cost: 4050 },
+        linken: { name: "Linken's Sphere", cost: 4800 },
+        sphere: { name: "Linken's Sphere", cost: 4800 },
+        blink: { name: 'Blink Dagger', cost: 2250 },
+        overwhelming_blink: { name: 'Overwhelming Blink', cost: 6800 },
+        swift_blink: { name: 'Swift Blink', cost: 6800 },
+        arcane_blink: { name: 'Arcane Blink', cost: 6800 },
+        blade_mail: { name: 'Blade Mail', cost: 2100 },
+        vanguard: { name: 'Vanguard', cost: 1700 },
+        crimson_guard: { name: 'Crimson Guard', cost: 3725 },
+        pipe: { name: 'Pipe of Insight', cost: 3725 },
+        eternal_shroud: { name: 'Eternal Shroud', cost: 3700 },
+        heart: { name: 'Heart of Tarrasque', cost: 5200 },
+        assault: { name: 'Assault Cuirass', cost: 5125 },
+        shivas_guard: { name: "Shiva's Guard", cost: 5175 },
+        lotus_orb: { name: 'Lotus Orb', cost: 3850 },
+        heavens_halberd: { name: "Heaven's Halberd", cost: 3550 },
+        solar_crest: { name: 'Solar Crest', cost: 2600 },
+        glimmer_cape: { name: 'Glimmer Cape', cost: 2150 },
+        force_staff: { name: 'Force Staff', cost: 2200 },
+        ghost: { name: 'Ghost Scepter', cost: 1500 },
+        cyclone: { name: "Eul's Scepter", cost: 2625 },
+        wind_waker: { name: 'Wind Waker', cost: 6825 },
+        spirit_vessel: { name: 'Spirit Vessel', cost: 2780 },
+        urn_of_shadows: { name: 'Urn of Shadows', cost: 880 },
+        mekansm: { name: 'Mekansm', cost: 1775 },
+        holy_locket: { name: 'Holy Locket', cost: 2350 },
+        pavise: { name: 'Pavise', cost: 1400 },
+        drums: { name: 'Drum of Endurance', cost: 1650 },
+        ancient_janggo: { name: 'Drum of Endurance', cost: 1650 },
+        aether_lens: { name: 'Aether Lens', cost: 2275 },
+        phylactery: { name: 'Phylactery', cost: 2400 },
+        khanda: { name: 'Khanda', cost: 5000 },
+        ultimate_scepter: { name: "Aghanim's Scepter", cost: 4200 },
+        aghanims_shard: { name: "Aghanim's Shard", cost: 1400 },
+        sheepstick: { name: 'Scythe of Vyse', cost: 5200 },
+        octarine_core: { name: 'Octarine Core', cost: 4600 },
+        refresher: { name: 'Refresher Orb', cost: 5000 },
+        aeon_disk: { name: 'Aeon Disk', cost: 3000 },
+        ethereal_blade: { name: 'Ethereal Blade', cost: 5375 },
+        dagon_5: { name: 'Dagon 5', cost: 7900 },
+        rod_of_atos: { name: 'Rod of Atos', cost: 2250 },
+        bloodstone: { name: 'Bloodstone', cost: 4400 },
+        revenants_brooch: { name: "Revenant's Brooch", cost: 4900 }
+    };
+
+    // Динамическая карта иконок из OpenDota /api/constants/items
+    let liveItemImgMap = {};
+    // Кэш реальных матчапов OpenDota (heroId -> { enemyHeroId: advantagePct })
+    const liveMatchupsCache = {};
+    // Кэш реальной популярности предметов OpenDota (heroId -> itemKeys)
+    const liveItemPopCache = {};
+
+    // =========================================================================
+    // 2. ПОЛНАЯ БАЗА 128 ГЕРОЕВ ПАТЧА 7.42a (D2PT 7000+ MMR & DOTABUFF HEROES)
+    // =========================================================================
+    // Теги механик для детектора контрпиков и ситуативных предметов:
+    // illusion (иллюзии/саммоны), heal (сильный отхил/реген), passive (критичная пассивка под Break),
+    // evasion (уклонение), mobile (эскейп/прыжки), magicBurst (сильный маг урон),
+    // physBurst (тяжёлый физ урон/минус армор), singleTarget (направленные станы/сайленсы),
+    // ghostBuff (гост/пурдж баффы под Nullifier), bkbPierce (контроль сквозь БКБ), aoeClear (анти-иллюзии),
+    // tank (фронтлейн), stun (надёжный контроль), push (пуш вышек/Рошан), save (сейв союзников)
+
+    const RAW_HEROES_742A = [
+        // --- ЛИДЕРЫ МЕТЫ 7.42a & НОВЫЕ ГЕРОИ ---
+        { id: 57, key: 'omniknight', name: 'Omniknight', slug: 'omniknight', attr: 'str', roles: [5, 3, 4], dbWr: 54.3, d2ptWr: 56.5, pickRate: 11.4, d2ptRating: 96, aliases: ['омник', 'омни', 'omni'], tags: ['heal', 'save', 'ghostBuff', 'tank'], counters: ['legion_commander', 'axe', 'bane', 'primal_beast'], coreBuild: ['arcane_boots', 'solar_crest', 'blink', 'ultimate_scepter'], core3: ['phase_boots', 'harpoon', 'aghanims_shard', 'black_king_bar', 'assault'] },
+        { id: 102, key: 'abaddon', name: 'Abaddon', slug: 'abaddon', attr: 'all_attr', roles: [5, 3, 4], dbWr: 54.7, d2ptWr: 55.1, pickRate: 13.8, d2ptRating: 95, aliases: ['абаддон', 'аба', 'aba'], tags: ['heal', 'save', 'passive', 'ghostBuff', 'tank', 'push'], counters: ['bane', 'batrider', 'beastmaster', 'mirana'], coreBuild: ['tranquil_boots', 'solar_crest', 'holy_locket', 'aghanims_shard'], core3: ['phase_boots', 'manta', 'harpoon', 'radiance', 'assault'] },
+        { id: 38, key: 'beastmaster', name: 'Beastmaster', slug: 'beastmaster', attr: 'all_attr', roles: [3, 2], dbWr: 52.9, d2ptWr: 56.1, pickRate: 8.6, d2ptRating: 95, aliases: ['бист', 'бистмастер', 'bm'], tags: ['illusion', 'bkbPierce', 'stun', 'push', 'tank'], counters: ['troll_warlord', 'wraith_king', 'templar_assassin', 'muerta', 'monkey_king'], coreBuild: ['arcane_boots', 'ultimate_scepter', 'blink', 'black_king_bar', 'assault'] },
+        { id: 42, key: 'skeleton_king', name: 'Wraith King', slug: 'wraith-king', attr: 'str', roles: [1, 3], dbWr: 54.9, d2ptWr: 53.2, pickRate: 14.5, d2ptRating: 89, aliases: ['вк', 'леорик', 'wk'], tags: ['tank', 'stun', 'push', 'passive', 'physBurst'], counters: ['enigma', 'void_spirit', 'legion_commander', 'bloodseeker'], coreBuild: ['phase_boots', 'armlet', 'radiance', 'blink', 'black_king_bar', 'assault'] },
+        { id: 67, key: 'spectre', name: 'Spectre', slug: 'spectre', attr: 'all_attr', roles: [1], dbWr: 54.8, d2ptWr: 53.4, pickRate: 13.1, d2ptRating: 90, aliases: ['спектра', 'spec'], tags: ['tank', 'passive', 'mobile'], counters: ['sniper', 'drow_ranger', 'tinker', 'nature_prophet', 'lina', 'hoodwink'], coreBuild: ['power_treads', 'orchid', 'manta', 'bloodthorn', 'skadi', 'abyssal_blade'] },
+        { id: 92, key: 'visage', name: 'Visage', slug: 'visage', attr: 'all_attr', roles: [3, 2], dbWr: 53.2, d2ptWr: 55.8, pickRate: 4.2, d2ptRating: 92, aliases: ['визаж', 'vis'], tags: ['illusion', 'push', 'physBurst', 'passive'], counters: ['puck', 'storm_spirit', 'ember_spirit', 'zeus'], coreBuild: ['vladmir', 'boots_of_bearing', 'assault', 'bloodthorn', 'hex'] },
+        { id: 50, key: 'dazzle', name: 'Dazzle', slug: 'dazzle', attr: 'all_attr', roles: [5, 4, 2], dbWr: 53.3, d2ptWr: 54.7, pickRate: 11.9, d2ptRating: 91, aliases: ['дазл', 'даззл'], tags: ['heal', 'save', 'ghostBuff'], counters: ['necrophos', 'legion_commander', 'clockwerk'], coreBuild: ['arcane_boots', 'solar_crest', 'glimmer_cape', 'force_staff', 'aghanims_shard'] },
+        { id: 88, key: 'nyx_assassin', name: 'Nyx Assassin', slug: 'nyx-assassin', attr: 'all_attr', roles: [4], dbWr: 52.4, d2ptWr: 53.6, pickRate: 10.7, d2ptRating: 89, aliases: ['никс', 'nyx'], tags: ['magicBurst', 'stun'], counters: ['medusa', 'puck', 'storm_spirit', 'tinker', 'dawnbreaker', 'kotl', 'skywrath_mage'], coreBuild: ['arcane_boots', 'dagon_5', 'blink', 'aghanims_shard', 'ethereal_blade'] },
+        { id: 7, key: 'earthshaker', name: 'Earthshaker', slug: 'earthshaker', attr: 'str', roles: [4, 2, 3], dbWr: 51.0, d2ptWr: 53.3, pickRate: 19.8, d2ptRating: 88, aliases: ['шейкер', 'ес', 'es'], tags: ['stun', 'aoeClear', 'magicBurst'], counters: ['phantom_lancer', 'naga_siren', 'chaos_knight', 'meepo', 'broodmother'], coreBuild: ['arcane_boots', 'blink', 'aghanims_shard', 'ultimate_scepter', 'octarine_core'] },
+        { id: 27, key: 'shadow_shaman', name: 'Shadow Shaman', slug: 'shadow-shaman', attr: 'int', roles: [4, 5], dbWr: 53.2, d2ptWr: 52.8, pickRate: 16.4, d2ptRating: 87, aliases: ['шаман', 'рашта', 'ss'], tags: ['stun', 'singleTarget', 'push'], counters: ['storm_spirit', 'ember_spirit', 'puck', 'anti_mage', 'troll_warlord'], coreBuild: ['arcane_boots', 'blink', 'aghanims_shard', 'aether_lens', 'black_king_bar'] },
+        { id: 32, key: 'riki', name: 'Riki', slug: 'riki', attr: 'agi', roles: [1, 2, 4], dbWr: 53.8, d2ptWr: 52.1, pickRate: 12.6, d2ptRating: 84, aliases: ['рики'], tags: ['mobile', 'physBurst', 'singleTarget'], counters: ['puck', 'anti_mage', 'queenofpain', 'weaver', 'sniper'], coreBuild: ['power_treads', 'diffusal_blade', 'aghanims_shard', 'manta', 'disperser', 'nullifier'] },
+        { id: 18, key: 'sven', name: 'Sven', slug: 'sven', attr: 'str', roles: [1], dbWr: 51.9, d2ptWr: 52.5, pickRate: 11.2, d2ptRating: 86, aliases: ['свен'], tags: ['physBurst', 'aoeClear', 'stun', 'push'], counters: ['phantom_lancer', 'chaos_knight', 'meepo', 'naga_siren', 'chen'], coreBuild: ['power_treads', 'mask_of_madness', 'echo_sabre', 'blink', 'black_king_bar', 'greater_crit'] },
+        { id: 56, key: 'clinkz', name: 'Clinkz', slug: 'clinkz', attr: 'agi', roles: [1, 2, 4], dbWr: 52.1, d2ptWr: 53.0, pickRate: 10.5, d2ptRating: 87, aliases: ['клинкз', 'боник'], tags: ['physBurst', 'push', 'mobile'], counters: ['huskar', 'viper', 'ember_spirit', 'nature_prophet'], coreBuild: ['power_treads', 'desolator', 'orchid', 'bloodthorn', 'nullifier', 'sheepstick'] },
+        { id: 16, key: 'sand_king', name: 'Sand King', slug: 'sand-king', attr: 'all_attr', roles: [3], dbWr: 52.3, d2ptWr: 52.8, pickRate: 12.9, d2ptRating: 87, aliases: ['ск', 'санд кинг', 'sk'], tags: ['stun', 'aoeClear', 'magicBurst', 'tank'], counters: ['phantom_lancer', 'naga_siren', 'chaos_knight', 'templar_assassin', 'slark'], coreBuild: ['phase_boots', 'blink', 'bloodstone', 'aghanims_shard', 'shivas_guard', 'eternal_shroud'] },
+        { id: 20, key: 'vengefulspirit', name: 'Vengeful Spirit', slug: 'vengeful-spirit', attr: 'all_attr', roles: [5, 4, 3], dbWr: 53.0, d2ptWr: 52.4, pickRate: 13.4, d2ptRating: 86, aliases: ['венга', 'vs'], tags: ['stun', 'save', 'bkbPierce', 'singleTarget'], counters: ['batrider', 'enigma', 'faceless_void', 'legion_commander'], coreBuild: ['tranquil_boots', 'ultimate_scepter', 'solar_crest', 'aghanims_shard', 'force_staff'] },
+        // Новейшие герои Dota 2 (7.37–7.42a: Ringmaster, Kez, Largo, Bex & Bogg)
+        { id: 131, key: 'ringmaster', name: 'Ringmaster', slug: 'ringmaster', attr: 'int', roles: [4, 5], dbWr: 51.8, d2ptWr: 53.9, pickRate: 15.2, d2ptRating: 90, aliases: ['рингмастер', 'циркач', 'ring'], tags: ['save', 'magicBurst', 'stun'], counters: ['faceless_void', 'legion_commander', 'enigma', 'axe'], coreBuild: ['arcane_boots', 'aether_lens', 'force_staff', 'glimmer_cape', 'aghanims_shard', 'blink'] },
+        { id: 145, key: 'kez', name: 'Kez', slug: 'kez', attr: 'agi', roles: [1, 2], dbWr: 50.9, d2ptWr: 52.7, pickRate: 17.6, d2ptRating: 88, aliases: ['кез', 'птица', 'самурай'], tags: ['mobile', 'physBurst', 'heal'], counters: ['sniper', 'zeus', 'ember_spirit', 'invoker'], coreBuild: ['power_treads', 'falcon_blade', 'desolator', 'black_king_bar', 'satanic', 'greater_crit'] },
+        { id: 146, key: 'largo', name: 'Largo', slug: 'largo', attr: 'int', roles: [4, 3, 2], dbWr: 51.6, d2ptWr: 53.1, pickRate: 14.9, d2ptRating: 87, aliases: ['ларго'], tags: ['magicBurst', 'stun', 'aoeClear'], counters: ['phantom_lancer', 'chaos_knight', 'puck', 'huskar'], coreBuild: ['arcane_boots', 'blink', 'kaya_and_sange', 'shivas_guard', 'black_king_bar'], customColor: '#38bdf8' },
+        { id: 147, key: 'bex_and_bogg', name: 'Bex & Bogg', slug: 'bex-and-bogg', attr: 'all_attr', roles: [3, 4, 1], dbWr: 51.1, d2ptWr: 52.9, pickRate: 24.3, d2ptRating: 89, aliases: ['бекс', 'богг', 'bex', 'bogg', 'бекс и богг'], tags: ['tank', 'stun', 'push', 'physBurst'], counters: ['anti_mage', 'slark', 'drow_ranger', 'sniper'], coreBuild: ['phase_boots', 'harpoon', 'black_king_bar', 'assault', 'aghanims_shard'], customColor: '#f59e0b' },
+
+        // --- ПОЛНЫЙ КЛАССИЧЕСКИЙ ПУЛ ГЕРОЕВ ---
+        { id: 1, key: 'antimage', name: 'Anti-Mage', slug: 'anti-mage', attr: 'agi', roles: [1], dbWr: 50.4, d2ptWr: 49.8, pickRate: 13.7, d2ptRating: 74, aliases: ['ам', 'антимаг', 'магина', 'am'], tags: ['mobile'], counters: ['medusa', 'storm_spirit', 'zeus', 'leshrac', 'skywrath_mage', 'ancient_apparition'], coreBuild: ['power_treads', 'bfury', 'manta', 'abyssal_blade', 'butterfly', 'skadi'] },
+        { id: 2, key: 'axe', name: 'Axe', slug: 'axe', attr: 'str', roles: [3], dbWr: 51.8, d2ptWr: 51.4, pickRate: 17.5, d2ptRating: 83, aliases: ['акс'], tags: ['tank', 'stun', 'bkbPierce', 'aoeClear'], counters: ['phantom_assassin', 'troll_warlord', 'dazzle', 'huskar', 'phantom_lancer', 'anti_mage'], coreBuild: ['phase_boots', 'blade_mail', 'blink', 'black_king_bar', 'aghanims_shard', 'shivas_guard'] },
+        { id: 3, key: 'bane', name: 'Bane', slug: 'bane', attr: 'all_attr', roles: [5, 4], dbWr: 51.5, d2ptWr: 53.2, pickRate: 5.4, d2ptRating: 85, aliases: ['бейн'], tags: ['stun', 'bkbPierce', 'singleTarget', 'save'], counters: ['lifestealer', 'faceless_void', 'legion_commander', 'juggernaut', 'morphling'], coreBuild: ['arcane_boots', 'aether_lens', 'glimmer_cape', 'aghanims_shard', 'blink'] },
+        { id: 4, key: 'bloodseeker', name: 'Bloodseeker', slug: 'bloodseeker', attr: 'agi', roles: [1, 3], dbWr: 51.2, d2ptWr: 50.6, pickRate: 7.8, d2ptRating: 76, aliases: ['бс', 'сикер', 'bs'], tags: ['bkbPierce', 'heal', 'singleTarget'], counters: ['pangolier', 'slark', 'weaver', 'anti_mage', 'puck', 'huskar'], coreBuild: ['phase_boots', 'maelstrom', 'black_king_bar', 'mjollnir', 'aghanims_shard', 'abyssal_blade'] },
+        { id: 5, key: 'crystal_maiden', name: 'Crystal Maiden', slug: 'crystal-maiden', attr: 'int', roles: [5], dbWr: 51.4, d2ptWr: 50.5, pickRate: 14.2, d2ptRating: 77, aliases: ['цм', 'цмка', 'рилай', 'cm'], tags: ['magicBurst', 'aoeClear'], counters: ['phantom_lancer', 'slark', 'templar_assassin'], coreBuild: ['tranquil_boots', 'glimmer_cape', 'force_staff', 'aghanims_shard', 'black_king_bar'] },
+        { id: 6, key: 'drow_ranger', name: 'Drow Ranger', slug: 'drow-ranger', attr: 'agi', roles: [1], dbWr: 51.6, d2ptWr: 50.9, pickRate: 13.5, d2ptRating: 79, aliases: ['тракса', 'дроу', 'dr'], tags: ['physBurst', 'push'], counters: ['monkey_king', 'necrophos', 'underlord', 'muerta', 'troll_warlord'], coreBuild: ['power_treads', 'dragon_lance', 'manta', 'hurricane_pike', 'aghanims_shard', 'butterfly'] },
+        { id: 8, key: 'juggernaut', name: 'Juggernaut', slug: 'juggernaut', attr: 'agi', roles: [1], dbWr: 51.7, d2ptWr: 50.4, pickRate: 18.2, d2ptRating: 78, aliases: ['джаггер', 'юра', 'jugg'], tags: ['heal', 'physBurst', 'push'], counters: ['invoker', 'zeus', 'necrophos', 'crystal_maiden', 'underlord'], coreBuild: ['phase_boots', 'maelstrom', 'manta', 'mjollnir', 'agh_scepter', 'butterfly'].map(x => x === 'agh_scepter' ? 'ultimate_scepter' : x) },
+        { id: 9, key: 'mirana', name: 'Mirana', slug: 'mirana', attr: 'all_attr', roles: [4, 2, 1], dbWr: 50.8, d2ptWr: 51.9, pickRate: 11.4, d2ptRating: 82, aliases: ['мирана', 'потма'], tags: ['mobile', 'stun'], counters: ['witch_doctor', 'crystal_maiden', 'shadow_fiend'], coreBuild: ['arcane_boots', 'solar_crest', 'rod_of_atos', 'force_staff', 'gleipnir'] },
+        { id: 10, key: 'morphling', name: 'Morphling', slug: 'morphling', attr: 'agi', roles: [1], dbWr: 48.2, d2ptWr: 52.3, pickRate: 9.8, d2ptRating: 85, aliases: ['морф', 'morph'], tags: ['mobile', 'heal', 'physBurst'], counters: ['razor', 'lone_druid', 'sniper', 'gyrocopter', 'lifestealer'], coreBuild: ['power_treads', 'vladmir', 'manta', 'black_king_bar', 'butterfly', 'satanic'] },
+        { id: 11, key: 'nevermore', name: 'Shadow Fiend', slug: 'shadow-fiend', attr: 'agi', roles: [2, 1], dbWr: 51.4, d2ptWr: 52.8, pickRate: 18.6, d2ptRating: 88, aliases: ['сф', 'невермор', 'sf'], tags: ['physBurst', 'magicBurst', 'push'], counters: ['slark', 'nature_prophet', 'silencer', 'rubick'], coreBuild: ['power_treads', 'dragon_lance', 'black_king_bar', 'manta', 'silver_edge', 'satanic'] },
+        { id: 12, key: 'phantom_lancer', name: 'Phantom Lancer', slug: 'phantom-lancer', attr: 'agi', roles: [1], dbWr: 49.5, d2ptWr: 50.2, pickRate: 7.4, d2ptRating: 75, aliases: ['пл', 'лансер', 'pl'], tags: ['illusion', 'mobile'], counters: ['wraith_king', 'viper', 'arc_warden', 'templar_assassin', 'bane', 'bounty_hunter'], coreBuild: ['power_treads', 'diffusal_blade', 'ultimate_scepter', 'manta', 'heart', 'bloodthorn'] },
+        { id: 13, key: 'puck', name: 'Puck', slug: 'puck', attr: 'int', roles: [2], dbWr: 49.4, d2ptWr: 53.1, pickRate: 14.1, d2ptRating: 89, aliases: ['пак'], tags: ['mobile', 'magicBurst', 'aoeClear'], counters: ['sniper', 'tinker', 'queenofpain', 'terrorblade', 'drow_ranger'], coreBuild: ['power_treads', 'witch_blade', 'blink', 'parasma', 'cyclone', 'ultimate_scepter'] },
+        { id: 14, key: 'pudge', name: 'Pudge', slug: 'pudge', attr: 'str', roles: [4, 3, 2], dbWr: 51.3, d2ptWr: 49.6, pickRate: 28.4, d2ptRating: 76, aliases: ['пудж', 'папич'], tags: ['tank', 'bkbPierce', 'save'], counters: ['sniper', 'drow_ranger', 'techies', 'axe', 'zeus'], coreBuild: ['tranquil_boots', 'blink', 'aghanims_shard', 'aether_lens', 'eternal_shroud', 'ultimate_scepter'] },
+        { id: 15, key: 'razor', name: 'Razor', slug: 'razor', attr: 'agi', roles: [3, 2, 1], dbWr: 50.7, d2ptWr: 51.6, pickRate: 7.9, d2ptRating: 81, aliases: ['разор'], tags: ['tank', 'physBurst'], counters: ['lifestealer', 'troll_warlord', 'ursa', 'sven', 'monkey_king'], coreBuild: ['phase_boots', 'falcon_blade', 'black_king_bar', 'manta', 'satanic', 'refresher'] },
+        { id: 17, key: 'storm_spirit', name: 'Storm Spirit', slug: 'storm-spirit', attr: 'int', roles: [2], dbWr: 49.8, d2ptWr: 51.8, pickRate: 13.3, d2ptRating: 83, aliases: ['шторм'], tags: ['mobile', 'magicBurst'], counters: ['sniper', 'zeus', 'arc_warden', 'tinker', 'nature_prophet', 'hoodwink'], coreBuild: ['power_treads', 'witch_blade', 'kaya_and_sange', 'black_king_bar', 'parasma', 'sheepstick'] },
+        { id: 19, key: 'tiny', name: 'Tiny', slug: 'tiny', attr: 'str', roles: [2, 4, 1], dbWr: 49.2, d2ptWr: 51.7, pickRate: 12.1, d2ptRating: 82, aliases: ['тини'], tags: ['magicBurst', 'stun', 'push', 'tank'], counters: ['broodmother', 'meepo', 'naga_siren', 'sniper'], coreBuild: ['power_treads', 'blink', 'echo_sabre', 'aghanims_shard', 'black_king_bar', 'assault'] },
+        { id: 21, key: 'windrunner', name: 'Windranger', slug: 'windranger', attr: 'all_attr', roles: [2, 1, 4], dbWr: 50.6, d2ptWr: 51.5, pickRate: 15.8, d2ptRating: 82, aliases: ['вр', 'врка', 'виндрейнджер', 'wr'], tags: ['evasion', 'physBurst', 'singleTarget', 'ghostBuff', 'push'], counters: ['muerta', 'huskar', 'ursa', 'troll_warlord', 'pudge'], coreBuild: ['power_treads', 'maelstrom', 'black_king_bar', 'gleipnir', 'ultimate_scepter', 'greater_crit'] },
+        { id: 22, key: 'zuus', name: 'Zeus', slug: 'zeus', attr: 'int', roles: [2, 4], dbWr: 52.6, d2ptWr: 51.2, pickRate: 14.4, d2ptRating: 81, aliases: ['зевс'], tags: ['magicBurst', 'aoeClear'], counters: ['tinker', 'sniper', 'necrophos', 'slark', 'riki', 'bounty_hunter'], coreBuild: ['arcane_boots', 'phylactery', 'manta', 'aghanims_shard', 'kaya_and_sange', 'octarine_core'] },
+        { id: 23, key: 'kunkka', name: 'Kunkka', slug: 'kunkka', attr: 'str', roles: [2, 3], dbWr: 50.3, d2ptWr: 51.9, pickRate: 9.7, d2ptRating: 82, aliases: ['кунка'], tags: ['tank', 'stun', 'aoeClear', 'magicBurst'], counters: ['phantom_lancer', 'chaos_knight', 'puck', 'queenofpain'], coreBuild: ['phase_boots', 'blade_mail', 'ultimate_scepter', 'aghanims_shard', 'shivas_guard', 'refresher'] },
+        { id: 25, key: 'lina', name: 'Lina', slug: 'lina', attr: 'int', roles: [2, 1, 4], dbWr: 50.1, d2ptWr: 51.6, pickRate: 13.9, d2ptRating: 82, aliases: ['лина'], tags: ['magicBurst', 'physBurst', 'push'], counters: ['enchantress', 'necrophos', 'shadow_fiend', 'chen'], coreBuild: ['travel_boots', 'aether_lens', 'ultimate_scepter', 'ethereal_blade', 'black_king_bar', 'sheepstick'] },
+        { id: 26, key: 'lion', name: 'Lion', slug: 'lion', attr: 'int', roles: [5, 4], dbWr: 50.5, d2ptWr: 49.9, pickRate: 22.1, d2ptRating: 76, aliases: ['лион'], tags: ['stun', 'singleTarget', 'magicBurst'], counters: ['medusa', 'wraith_king', 'weaver', 'morphling', 'storm_spirit'], coreBuild: ['tranquil_boots', 'blink', 'aghanims_shard', 'glimmer_cape', 'aether_lens'] },
+        { id: 28, key: 'slardar', name: 'Slardar', slug: 'slardar', attr: 'str', roles: [3, 2], dbWr: 51.8, d2ptWr: 52.6, pickRate: 10.9, d2ptRating: 86, aliases: ['слардар', 'селёдка'], tags: ['physBurst', 'stun', 'tank', 'bkbPierce', 'push'], counters: ['riki', 'bounty_hunter', 'clinkz', 'alchemist', 'pudge', 'lifestealer', 'anti_mage'], coreBuild: ['power_treads', 'blink', 'echo_sabre', 'black_king_bar', 'aghanims_shard', 'assault'] },
+        { id: 29, key: 'tidehunter', name: 'Tidehunter', slug: 'tidehunter', attr: 'str', roles: [3], dbWr: 51.6, d2ptWr: 51.8, pickRate: 8.8, d2ptRating: 82, aliases: ['тайд', 'арбуз'], tags: ['tank', 'stun', 'passive', 'aoeClear'], counters: ['chaos_knight', 'naga_siren', 'phantom_lancer', 'windrunner', 'sven'], coreBuild: ['arcane_boots', 'vladmir', 'blink', 'aghanims_shard', 'shivas_guard', 'refresher'] },
+        { id: 30, key: 'witch_doctor', name: 'Witch Doctor', slug: 'witch-doctor', attr: 'int', roles: [5, 4], dbWr: 52.7, d2ptWr: 51.1, pickRate: 17.9, d2ptRating: 81, aliases: ['вд', 'вич доктор', 'wd'], tags: ['magicBurst', 'heal', 'stun'], counters: ['monkey_king', 'huskar', 'timbersaw', 'mars'], coreBuild: ['arcane_boots', 'aghanims_shard', 'glimmer_cape', 'ultimate_scepter', 'black_king_bar'] },
+        { id: 31, key: 'lich', name: 'Lich', slug: 'lich', attr: 'int', roles: [5], dbWr: 52.4, d2ptWr: 52.2, pickRate: 13.6, d2ptRating: 85, aliases: ['лич'], tags: ['magicBurst', 'save', 'singleTarget'], counters: ['meepo', 'chaos_knight', 'ursa', 'troll_warlord'], coreBuild: ['tranquil_boots', 'glimmer_cape', 'aghanims_shard', 'blink', 'force_staff'] },
+        { id: 33, key: 'enigma', name: 'Enigma', slug: 'enigma', attr: 'all_attr', roles: [3, 4], dbWr: 51.9, d2ptWr: 52.7, pickRate: 6.5, d2ptRating: 85, aliases: ['энигма'], tags: ['bkbPierce', 'stun', 'push', 'illusion'], counters: ['chaos_knight', 'anti_mage', 'faceless_void', 'naga_siren'], coreBuild: ['arcane_boots', 'vladmir', 'blink', 'black_king_bar', 'refresher'] },
+        { id: 34, key: 'tinker', name: 'Tinker', slug: 'tinker', attr: 'int', roles: [2, 4, 5], dbWr: 50.8, d2ptWr: 52.4, pickRate: 7.2, d2ptRating: 84, aliases: ['тинкер'], tags: ['save', 'magicBurst', 'mobile'], counters: ['terrorblade', 'phantom_assassin', 'troll_warlord'], coreBuild: ['arcane_boots', 'blink', 'kaya_and_sange', 'ultimate_scepter', 'sheepstick'] },
+        { id: 35, key: 'sniper', name: 'Sniper', slug: 'sniper', attr: 'agi', roles: [2, 1], dbWr: 51.9, d2ptWr: 49.4, pickRate: 21.3, d2ptRating: 75, aliases: ['снайпер', 'дед'], tags: ['physBurst', 'push'], counters: ['enigma', 'silencer', 'medusa', 'underlord'], coreBuild: ['power_treads', 'maelstrom', 'dragon_lance', 'hurricane_pike', 'aghanims_shard', 'satanic'] },
+        { id: 36, key: 'necrolyte', name: 'Necrophos', slug: 'necrophos', attr: 'int', roles: [2, 3], dbWr: 52.9, d2ptWr: 50.8, pickRate: 13.8, d2ptRating: 81, aliases: ['некр', 'некрофос', 'necro'], tags: ['heal', 'ghostBuff', 'tank', 'magicBurst'], counters: ['huskar', 'axe', 'wraith_king', 'spectre', 'bristleback', 'pudge'], coreBuild: ['travel_boots', 'radiance', 'aghanims_shard', 'kaya_and_sange', 'shivas_guard', 'heart'] },
+        { id: 37, key: 'warlock', name: 'Warlock', slug: 'warlock', attr: 'int', roles: [5], dbWr: 52.6, d2ptWr: 51.7, pickRate: 11.8, d2ptRating: 83, aliases: ['варлок'], tags: ['heal', 'bkbPierce', 'illusion', 'push'], counters: ['enigma', 'templar_assassin', 'huskar', 'meepo'], coreBuild: ['arcane_boots', 'aghanims_shard', 'glimmer_cape', 'ultimate_scepter', 'refresher'] },
+        { id: 39, key: 'queenofpain', name: 'Queen of Pain', slug: 'queen-of-pain', attr: 'int', roles: [2], dbWr: 49.6, d2ptWr: 51.3, pickRate: 11.7, d2ptRating: 80, aliases: ['квопа', 'акаша', 'qop'], tags: ['mobile', 'magicBurst', 'aoeClear'], counters: ['enchantress', 'monkey_king', 'batrider', 'drow_ranger'], coreBuild: ['power_treads', 'witch_blade', 'kaya_and_sange', 'ultimate_scepter', 'black_king_bar', 'shivas_guard'] },
+        { id: 40, key: 'venomancer', name: 'Venomancer', slug: 'venomancer', attr: 'all_attr', roles: [4, 5, 3], dbWr: 51.7, d2ptWr: 51.5, pickRate: 9.4, d2ptRating: 80, aliases: ['веник', 'веномансер'], tags: ['push', 'magicBurst'], counters: ['templar_assassin', 'axe', 'ursa', 'troll_warlord'], coreBuild: ['arcane_boots', 'spirit_vessel', 'solar_crest', 'force_staff', 'pipe'] },
+        { id: 41, key: 'faceless_void', name: 'Faceless Void', slug: 'faceless-void', attr: 'agi', roles: [1], dbWr: 50.5, d2ptWr: 51.4, pickRate: 13.2, d2ptRating: 82, aliases: ['войд', 'fv'], tags: ['bkbPierce', 'mobile', 'physBurst', 'stun'], counters: ['weaver', 'slark', 'sniper', 'invoker', 'morphling'], coreBuild: ['power_treads', 'mask_of_madness', 'maelstrom', 'mjollnir', 'black_king_bar', 'satanic'] },
+        { id: 43, key: 'death_prophet', name: 'Death Prophet', slug: 'death-prophet', attr: 'all_attr', roles: [3, 2], dbWr: 50.2, d2ptWr: 51.8, pickRate: 5.9, d2ptRating: 80, aliases: ['дп', 'кробелус', 'dp'], tags: ['push', 'heal', 'tank'], counters: ['timbersaw', 'morphling', 'invoker', 'chaos_knight'], coreBuild: ['phase_boots', 'cyclone', 'black_king_bar', 'shivas_guard', 'aghanims_shard', 'octarine_core'] },
+        { id: 44, key: 'phantom_assassin', name: 'Phantom Assassin', slug: 'phantom-assassin', attr: 'agi', roles: [1], dbWr: 50.3, d2ptWr: 49.7, pickRate: 19.4, d2ptRating: 76, aliases: ['па', 'фантомка', 'мортра', 'pa'], tags: ['evasion', 'passive', 'physBurst', 'mobile'], counters: ['anti_mage', 'sniper', 'drow_ranger', 'luna', 'nature_prophet'], coreBuild: ['power_treads', 'bfury', 'black_king_bar', 'desolator', 'aghanims_shard', 'satanic'] },
+        { id: 45, key: 'pugna', name: 'Pugna', slug: 'pugna', attr: 'int', roles: [4, 5, 2], dbWr: 50.9, d2ptWr: 52.1, pickRate: 7.3, d2ptRating: 83, aliases: ['пугна'], tags: ['push', 'save', 'ghostBuff', 'heal', 'magicBurst'], counters: ['leshrac', 'skywrath_mage', 'outworld_destroyer', 'troll_warlord', 'ursa'], coreBuild: ['arcane_boots', 'aether_lens', 'glimmer_cape', 'force_staff', 'aghanims_shard'] },
+        { id: 46, key: 'templar_assassin', name: 'Templar Assassin', slug: 'templar-assassin', attr: 'agi', roles: [1, 2], dbWr: 49.7, d2ptWr: 52.2, pickRate: 9.1, d2ptRating: 84, aliases: ['та', 'темпларка', 'ланая', 'ta'], tags: ['physBurst', 'push'], counters: ['shadow_fiend', 'puck', 'lina', 'queenofpain', 'zeus'], coreBuild: ['power_treads', 'dragon_lance', 'desolator', 'blink', 'black_king_bar', 'greater_crit'] },
+        { id: 47, key: 'viper', name: 'Viper', slug: 'viper', attr: 'agi', roles: [3, 2], dbWr: 50.6, d2ptWr: 50.8, pickRate: 8.7, d2ptRating: 78, aliases: ['вайпер'], tags: ['tank', 'magicBurst'], counters: ['bristleback', 'huskar', 'spectre', 'tidehunter', 'timbersaw', 'abaddon'], coreBuild: ['power_treads', 'dragon_lance', 'mage_slayer', 'hurricane_pike', 'black_king_bar', 'aghanims_shard'] },
+        { id: 48, key: 'luna', name: 'Luna', slug: 'luna', attr: 'agi', roles: [1], dbWr: 51.8, d2ptWr: 52.4, pickRate: 12.8, d2ptRating: 86, aliases: ['луна'], tags: ['physBurst', 'push', 'magicBurst'], counters: ['chaos_knight', 'chen', 'nature_prophet', 'undying'], coreBuild: ['power_treads', 'mask_of_madness', 'manta', 'black_king_bar', 'khanda', 'butterfly'] },
+        { id: 49, key: 'dragon_knight', name: 'Dragon Knight', slug: 'dragon-knight', attr: 'str', roles: [2, 1, 3], dbWr: 52.0, d2ptWr: 52.6, pickRate: 13.7, d2ptRating: 86, aliases: ['дк', 'драгон найт', 'dk'], tags: ['tank', 'stun', 'push', 'physBurst'], counters: ['puck', 'templar_assassin', 'riki', 'clinkz', 'queenofpain'], coreBuild: ['power_treads', 'armlet', 'manta', 'blink', 'black_king_bar', 'greater_crit'] },
+        { id: 51, key: 'rattletrap', name: 'Clockwerk', slug: 'clockwerk', attr: 'all_attr', roles: [5, 4], dbWr: 51.9, d2ptWr: 53.0, pickRate: 9.8, d2ptRating: 87, aliases: ['клок', 'клокверк', 'clock'], tags: ['stun', 'bkbPierce', 'tank'], counters: ['drow_ranger', 'sniper', 'earthshaker', 'tinker', 'crystal_maiden'], coreBuild: ['tranquil_boots', 'blade_mail', 'force_staff', 'solar_crest', 'aghanims_shard'] },
+        { id: 52, key: 'leshrac', name: 'Leshrac', slug: 'leshrac', attr: 'int', roles: [2, 3], dbWr: 51.4, d2ptWr: 52.3, pickRate: 6.7, d2ptRating: 84, aliases: ['лешрак', 'леший'], tags: ['magicBurst', 'aoeClear', 'push', 'heal'], counters: ['meepo', 'phantom_lancer', 'naga_siren', 'chaos_knight', 'visage'], coreBuild: ['arcane_boots', 'bloodstone', 'kaya_and_sange', 'eternal_shroud', 'aghanims_shard', 'shivas_guard'] },
+        { id: 53, key: 'furion', name: "Nature's Prophet", slug: 'natures-prophet', attr: 'all_attr', roles: [1, 4, 5, 2], dbWr: 48.5, d2ptWr: 51.8, pickRate: 9.9, d2ptRating: 81, aliases: ['фурион', 'фура', 'np'], tags: ['push', 'mobile', 'physBurst'], counters: ['techies', 'venomancer', 'viper', 'lich'], coreBuild: ['power_treads', 'maelstrom', 'orchid', 'black_king_bar', 'mjollnir', 'satanic'] },
+        { id: 54, key: 'life_stealer', name: 'Lifestealer', slug: 'lifestealer', attr: 'str', roles: [1], dbWr: 51.6, d2ptWr: 52.1, pickRate: 12.4, d2ptRating: 85, aliases: ['гуля', 'найкс', 'ls'], tags: ['heal', 'tank', 'physBurst'], counters: ['pudge', 'centaur', 'axe', 'primal_beast', 'nyx_assassin', 'spectre'], coreBuild: ['phase_boots', 'radiance', 'sange_and_yasha', 'aghanims_shard', 'assault', 'abyssal_blade'] },
+        { id: 55, key: 'dark_seer', name: 'Dark Seer', slug: 'dark-seer', attr: 'all_attr', roles: [3], dbWr: 52.2, d2ptWr: 53.4, pickRate: 5.8, d2ptRating: 88, aliases: ['дарк сир', 'дс', 'ds'], tags: ['aoeClear', 'tank', 'save'], counters: ['terrorblade', 'phantom_lancer', 'naga_siren', 'templar_assassin', 'medusa'], coreBuild: ['arcane_boots', 'mekansm', 'pipe', 'blink', 'ultimate_scepter', 'shivas_guard'] },
+        { id: 58, key: 'enchantress', name: 'Enchantress', slug: 'enchantress', attr: 'int', roles: [5, 4, 3], dbWr: 48.9, d2ptWr: 52.6, pickRate: 5.1, d2ptRating: 84, aliases: ['энча', 'коза'], tags: ['heal', 'passive', 'push'], counters: ['sven', 'spirit_breaker', 'beastmaster', 'lycan'], coreBuild: ['power_treads', 'dragon_lance', 'hurricane_pike', 'aghanims_shard', 'mage_slayer'] },
+        { id: 59, key: 'huskar', name: 'Huskar', slug: 'huskar', attr: 'str', roles: [2, 3], dbWr: 51.3, d2ptWr: 51.9, pickRate: 8.2, d2ptRating: 82, aliases: ['хускар', 'хуск'], tags: ['heal', 'passive', 'tank', 'magicBurst', 'push'], counters: ['ember_spirit', 'void_spirit', 'puck', 'earthshaker', 'clockwerk'], coreBuild: ['phase_boots', 'armlet', 'sange_and_yasha', 'black_king_bar', 'ultimate_scepter', 'satanic'] },
+        { id: 60, key: 'night_stalker', name: 'Night Stalker', slug: 'night-stalker', attr: 'str', roles: [3], dbWr: 52.5, d2ptWr: 52.9, pickRate: 7.6, d2ptRating: 86, aliases: ['нс', 'баланар', 'ns'], tags: ['tank', 'physBurst'], counters: ['puck', 'storm_spirit', 'ember_spirit', 'tinker', 'keeper_of_the_light', 'slark'], coreBuild: ['phase_boots', 'echo_sabre', 'blink', 'black_king_bar', 'harpoon', 'nullifier'] },
+        { id: 61, key: 'broodmother', name: 'Broodmother', slug: 'broodmother', attr: 'all_attr', roles: [2, 1, 3], dbWr: 51.7, d2ptWr: 53.5, pickRate: 3.9, d2ptRating: 86, aliases: ['бруда'], tags: ['illusion', 'push', 'heal', 'mobile'], counters: ['sniper', 'arc_warden', 'drow_ranger', 'chen', 'nature_prophet'], coreBuild: ['power_treads', 'soul_ring', 'orchid', 'bloodthorn', 'black_king_bar', 'skadi'] },
+        { id: 62, key: 'bounty_hunter', name: 'Bounty Hunter', slug: 'bounty-hunter', attr: 'agi', roles: [4, 5], dbWr: 52.1, d2ptWr: 52.3, pickRate: 11.1, d2ptRating: 84, aliases: ['бх', 'гондар', 'bh'], tags: ['mobile', 'singleTarget'], counters: ['riki', 'clinkz', 'nyx_assassin', 'sand_king', 'enigma'], coreBuild: ['arcane_boots', 'spirit_vessel', 'aghanims_shard', 'solar_crest', 'octarine_core'] },
+        { id: 63, key: 'weaver', name: 'Weaver', slug: 'weaver', attr: 'agi', roles: [1, 4], dbWr: 51.5, d2ptWr: 51.9, pickRate: 11.6, d2ptRating: 83, aliases: ['вивер'], tags: ['mobile', 'physBurst'], counters: ['lifestealer', 'pudge', 'ursa', 'undying', 'sven'], coreBuild: ['power_treads', 'falcon_blade', 'maelstrom', 'dragon_lance', 'black_king_bar', 'greater_crit'] },
+        { id: 64, key: 'jakiro', name: 'Jakiro', slug: 'jakiro', attr: 'int', roles: [5, 4], dbWr: 52.3, d2ptWr: 51.6, pickRate: 13.3, d2ptRating: 82, aliases: ['джакиро', 'тхд'], tags: ['push', 'aoeClear', 'stun', 'magicBurst'], counters: ['chaos_knight', 'meepo', 'templar_assassin', 'treant'], coreBuild: ['arcane_boots', 'force_staff', 'aghanims_shard', 'euls', 'ultimate_scepter'].map(x => x === 'euls' ? 'cyclone' : x) },
+        { id: 65, key: 'batrider', name: 'Batrider', slug: 'batrider', attr: 'all_attr', roles: [4, 2, 3], dbWr: 48.6, d2ptWr: 52.8, pickRate: 5.2, d2ptRating: 85, aliases: ['бэтрайдер', 'бэт'], tags: ['bkbPierce', 'stun', 'mobile'], counters: ['monkey_king', 'templar_assassin', 'meepo', 'treant', 'sniper'], coreBuild: ['travel_boots', 'blink', 'black_king_bar', 'force_staff', 'octarine_core'] },
+        { id: 66, key: 'chen', name: 'Chen', slug: 'chen', attr: 'all_attr', roles: [5], dbWr: 49.1, d2ptWr: 53.8, pickRate: 1.9, d2ptRating: 86, aliases: ['чен'], tags: ['push', 'heal', 'illusion', 'save'], counters: ['techies', 'clockwerk', 'beastmaster', 'bane'], coreBuild: ['arcane_boots', 'mekansm', 'vladmir', 'solar_crest', 'guardian_greaves'] },
+        { id: 68, key: 'ancient_apparition', name: 'Ancient Apparition', slug: 'ancient-apparition', attr: 'int', roles: [5, 4], dbWr: 52.5, d2ptWr: 51.8, pickRate: 12.2, d2ptRating: 84, aliases: ['аа', 'аппарат', 'aa'], tags: ['magicBurst'], counters: ['huskar', 'alchemist', 'morphling', 'necrophos', 'abaddon', 'io', 'dazzle', 'bristleback'], coreBuild: ['arcane_boots', 'glimmer_cape', 'aghanims_shard', 'force_staff', 'ultimate_scepter'] },
+        { id: 69, key: 'doom_bringer', name: 'Doom', slug: 'doom', attr: 'str', roles: [3], dbWr: 49.4, d2ptWr: 52.7, pickRate: 9.5, d2ptRating: 86, aliases: ['дум'], tags: ['bkbPierce', 'singleTarget', 'tank'], counters: ['storm_spirit', 'puck', 'ember_spirit', 'huskar', 'alchemist', 'necrophos', 'morphling'], coreBuild: ['phase_boots', 'hand_of_midas', 'blink', 'black_king_bar', 'shivas_guard', 'octarine_core'] },
+        { id: 70, key: 'ursa', name: 'Ursa', slug: 'ursa', attr: 'agi', roles: [1], dbWr: 51.8, d2ptWr: 52.3, pickRate: 13.9, d2ptRating: 85, aliases: ['урса'], tags: ['physBurst', 'push', 'tank'], counters: ['lifestealer', 'pudge', 'timbersaw', 'underlord', 'primal_beast', 'huskar'], coreBuild: ['phase_boots', 'bfury', 'blink', 'black_king_bar', 'aghanims_shard', 'abyssal_blade'] },
+        { id: 71, key: 'spirit_breaker', name: 'Spirit Breaker', slug: 'spirit-breaker', attr: 'str', roles: [4, 3], dbWr: 51.9, d2ptWr: 51.5, pickRate: 14.8, d2ptRating: 82, aliases: ['бара', 'баратрум', 'sb'], tags: ['bkbPierce', 'stun', 'mobile', 'tank'], counters: ['sniper', 'tinker', 'nature_prophet', 'arc_warden', 'drow_ranger'], coreBuild: ['phase_boots', 'shadow_blade', 'black_king_bar', 'octarine_core', 'wind_waker'].map(x => x === 'shadow_blade' ? 'invis_sword' : x) },
+        { id: 72, key: 'gyrocopter', name: 'Gyrocopter', slug: 'gyrocopter', attr: 'agi', roles: [1, 4], dbWr: 49.9, d2ptWr: 52.0, pickRate: 8.4, d2ptRating: 82, aliases: ['гиро', 'гирокоптер'], tags: ['aoeClear', 'physBurst', 'magicBurst'], counters: ['phantom_lancer', 'chaos_knight', 'undying', 'weaver'], coreBuild: ['power_treads', 'falcon_blade', 'crystalys', 'ultimate_scepter', 'black_king_bar', 'satanic'] },
+        { id: 73, key: 'alchemist', name: 'Alchemist', slug: 'alchemist', attr: 'str', roles: [1, 3], dbWr: 51.4, d2ptWr: 52.6, pickRate: 8.1, d2ptRating: 85, aliases: ['алхимик', 'алхим'], tags: ['heal', 'tank', 'push', 'physBurst'], counters: ['nature_prophet', 'chaos_knight', 'broodmother'], coreBuild: ['phase_boots', 'radiance', 'blink', 'black_king_bar', 'assault', 'swift_blink'] },
+        { id: 74, key: 'invoker', name: 'Invoker', slug: 'invoker', attr: 'all_attr', roles: [2, 4], dbWr: 50.4, d2ptWr: 52.5, pickRate: 19.1, d2ptRating: 86, aliases: ['инвокер', 'вокер'], tags: ['magicBurst', 'stun', 'push'], counters: ['medusa', 'wraith_king', 'tinker', 'huskar'], coreBuild: ['power_treads', 'urn_of_shadows', 'witch_blade', 'spirit_vessel', 'ultimate_scepter', 'hex'] },
+        { id: 75, key: 'silencer', name: 'Silencer', slug: 'silencer', attr: 'int', roles: [5, 4], dbWr: 51.8, d2ptWr: 50.7, pickRate: 12.7, d2ptRating: 78, aliases: ['сайленсер', 'сало'], tags: ['magicBurst'], counters: ['enigma', 'crystal_maiden', 'phoenix', 'witch_doctor', 'puck', 'dawnbreaker'], coreBuild: ['Power_Treads', 'force_staff', 'glimmer_cape', 'aghanims_shard', 'refresher'].map(x => x.toLowerCase()) },
+        { id: 76, key: 'obsidian_destroyer', name: 'Outworld Destroyer', slug: 'outworld-destroyer', attr: 'int', roles: [2], dbWr: 51.6, d2ptWr: 50.9, pickRate: 10.6, d2ptRating: 79, aliases: ['од', 'дестр', 'od'], tags: ['singleTarget', 'save', 'magicBurst'], counters: ['timbersaw', 'huskar', 'legion_commander', 'anti_mage', 'morphling', 'axe'], coreBuild: ['power_treads', 'witch_blade', 'hurricane_pike', 'ultimate_scepter', 'black_king_bar', 'parasma'] },
+        { id: 77, key: 'lycan', name: 'Lycan', slug: 'lycan', attr: 'all_attr', roles: [3, 2, 1], dbWr: 51.9, d2ptWr: 53.6, pickRate: 2.8, d2ptRating: 85, aliases: ['ликан', 'волк'], tags: ['illusion', 'push', 'mobile', 'physBurst'], counters: ['arc_warden', 'sniper', 'drow_ranger', 'skywrath_mage'], coreBuild: ['helm_of_the_overlord', 'vladmir', 'assault', 'bloodthorn', 'black_king_bar'] },
+        { id: 78, key: 'brewmaster', name: 'Brewmaster', slug: 'brewmaster', attr: 'all_attr', roles: [3], dbWr: 52.0, d2ptWr: 53.2, pickRate: 4.3, d2ptRating: 86, aliases: ['брю', 'панда', 'брюмастер'], tags: ['tank', 'stun', 'evasion'], counters: ['chaos_knight', 'lone_druid', 'ursa', 'templar_assassin'], coreBuild: ['phase_boots', 'urn_of_shadows', 'radiance', 'spirit_vessel', 'assault', 'aghanims_shard'] },
+        { id: 79, key: 'shadow_demon', name: 'Shadow Demon', slug: 'shadow-demon', attr: 'int', roles: [5, 4], dbWr: 50.2, d2ptWr: 53.7, pickRate: 6.1, d2ptRating: 88, aliases: ['шд', 'шадоу демон', 'sd'], tags: ['save', 'bkbPierce', 'illusion'], counters: ['omniknight', 'legion_commander', 'faceless_void', 'luna', 'anti_mage', 'ursa', 'sven'], coreBuild: ['arcane_boots', 'aether_lens', 'glimmer_cape', 'blink', 'ultimate_scepter'] },
+        { id: 80, key: 'lone_druid', name: 'Lone Druid', slug: 'lone-druid', attr: 'agi', roles: [2, 1, 3], dbWr: 52.8, d2ptWr: 53.9, pickRate: 3.6, d2ptRating: 88, aliases: ['лд', 'друид', 'мишка', 'ld'], tags: ['push', 'tank', 'physBurst', 'illusion'], counters: ['puck', 'storm_spirit', 'antimage', 'silencer'], coreBuild: ['phase_boots', 'diffusal_blade', 'maelstrom', 'harpoon', 'mjollnir', 'assault'] },
+        { id: 81, key: 'chaos_knight', name: 'Chaos Knight', slug: 'chaos-knight', attr: 'str', roles: [1, 3], dbWr: 51.7, d2ptWr: 51.2, pickRate: 9.2, d2ptRating: 80, aliases: ['цк', 'хаос найт', 'ck'], tags: ['illusion', 'stun', 'physBurst', 'tank', 'push'], counters: ['viper', 'huskar', 'ursa', 'lone_druid', 'arc_warden'], coreBuild: ['power_treads', 'armlet', 'orchid', 'manta', 'heart', 'bloodthorn'] },
+        { id: 82, key: 'meepo', name: 'Meepo', slug: 'meepo', attr: 'agi', roles: [2, 1], dbWr: 53.1, d2ptWr: 53.4, pickRate: 4.1, d2ptRating: 85, aliases: ['мипо'], tags: ['illusion', 'push', 'physBurst'], counters: ['anti_mage', 'arc_warden', 'storm_spirit', 'sniper'], coreBuild: ['power_treads', 'diffusal_blade', 'blink', 'ultimate_scepter', 'aghanims_shard', 'disperser'] },
+        { id: 83, key: 'treant', name: 'Treant Protector', slug: 'treant-protector', attr: 'str', roles: [5], dbWr: 52.4, d2ptWr: 52.5, pickRate: 8.3, d2ptRating: 84, aliases: ['трент', 'дерево'], tags: ['heal', 'bkbPierce', 'stun', 'save', 'tank'], counters: ['spirit_breaker', 'lycan', 'troll_warlord'], coreBuild: ['arcane_boots', 'aghanims_shard', 'blink', 'solar_crest', 'refresher'] },
+        { id: 84, key: 'ogre_magi', name: 'Ogre Magi', slug: 'ogre-magi', attr: 'str', roles: [5, 4, 3], dbWr: 52.3, d2ptWr: 50.6, pickRate: 18.7, d2ptRating: 78, aliases: ['огр', 'огр маг'], tags: ['stun', 'singleTarget', 'tank'], counters: ['weaver', 'riki', 'templar_assassin'], coreBuild: ['arcane_boots', 'hand_of_midas', 'solar_crest', 'force_staff', 'sheepstick'] },
+        { id: 85, key: 'undying', name: 'Undying', slug: 'undying', attr: 'str', roles: [5, 3], dbWr: 52.1, d2ptWr: 51.8, pickRate: 9.0, d2ptRating: 82, aliases: ['зомби', 'андаинг'], tags: ['tank', 'heal'], counters: ['spectre', 'chaos_knight', 'sven', 'wraith_king'], coreBuild: ['arcane_boots', 'mekansm', 'solar_crest', 'pipe', 'aghanims_shard'] },
+        { id: 86, key: 'rubick', name: 'Rubick', slug: 'rubick', attr: 'int', roles: [4], dbWr: 49.3, d2ptWr: 51.6, pickRate: 21.8, d2ptRating: 82, aliases: ['рубик'], tags: ['stun', 'singleTarget', 'magicBurst'], counters: ['enigma', 'earthshaker', 'magnus', 'jakiro', 'crystal_maiden', 'underlord'], coreBuild: ['arcane_boots', 'aether_lens', 'blink', 'aghanims_shard', 'force_staff'] },
+        { id: 87, key: 'disruptor', name: 'Disruptor', slug: 'disruptor', attr: 'int', roles: [5], dbWr: 51.2, d2ptWr: 52.4, pickRate: 11.3, d2ptRating: 85, aliases: ['дизраптор', 'тралл'], tags: ['magicBurst', 'aoeClear'], counters: ['storm_spirit', 'slark', 'anti_mage', 'morphling', 'queenofpain', 'weaver'], coreBuild: ['arcane_boots', 'glimmer_cape', 'aghanims_shard', 'blink', 'ultimate_scepter'] },
+        { id: 89, key: 'naga_siren', name: 'Naga Siren', slug: 'naga-siren', attr: 'agi', roles: [1, 5, 4], dbWr: 50.6, d2ptWr: 52.9, pickRate: 4.4, d2ptRating: 84, aliases: ['нага'], tags: ['illusion', 'push', 'save'], counters: ['arc_warden', 'templar_assassin', 'bane', 'viper', 'bounty_hunter'], coreBuild: ['power_treads', 'manta', 'orchid', 'heart', 'butterfly', 'bloodthorn'] },
+        { id: 90, key: 'keeper_of_the_light', name: 'Keeper of the Light', slug: 'keeper-of-the-light', attr: 'int', roles: [4, 2], dbWr: 50.1, d2ptWr: 52.3, pickRate: 7.5, d2ptRating: 83, aliases: ['котл', 'kotl'], tags: ['magicBurst', 'aoeClear', 'mobile'], counters: ['monkey_king', 'chaos_knight', 'terrorblade', 'underlord'], coreBuild: ['travel_boots', 'spirit_vessel', 'dagon_5', 'octarine_core', 'sheepstick'] },
+        { id: 91, key: 'wisp', name: 'Io', slug: 'io', attr: 'all_attr', roles: [5, 4], dbWr: 48.1, d2ptWr: 53.3, pickRate: 3.4, d2ptRating: 85, aliases: ['висп', 'ио', 'шар', 'io'], tags: ['heal', 'save'], counters: ['underlord', 'clockwerk', 'nature_prophet'], coreBuild: ['mekansm', 'holy_locket', 'glimmer_cape', 'solar_crest', 'heart'] },
+        { id: 93, key: 'slark', name: 'Slark', slug: 'slark', attr: 'agi', roles: [1], dbWr: 50.9, d2ptWr: 51.7, pickRate: 14.7, d2ptRating: 82, aliases: ['сларк', 'жаба'], tags: ['mobile', 'heal', 'physBurst'], counters: ['abaddon', 'underlord', 'bristleback', 'pudge', 'tidehunter', 'mars', 'wraith_king'], coreBuild: ['power_treads', 'diffusal_blade', 'mage_slayer', 'ultimate_scepter', 'aghanims_shard', 'black_king_bar'] },
+        { id: 94, key: 'medusa', name: 'Medusa', slug: 'medusa', attr: 'agi', roles: [1], dbWr: 52.6, d2ptWr: 52.8, pickRate: 10.8, d2ptRating: 87, aliases: ['медуза', 'дуза'], tags: ['tank', 'push', 'aoeClear', 'bkbPierce'], counters: ['sven', 'chaos_knight', 'meepo', 'lifestealer', 'necrophos'], coreBuild: ['power_treads', 'manta', 'butterfly', 'skadi', 'greater_crit', 'disperser'] },
+        { id: 95, key: 'troll_warlord', name: 'Troll Warlord', slug: 'troll-warlord', attr: 'agi', roles: [1], dbWr: 51.9, d2ptWr: 51.4, pickRate: 8.9, d2ptRating: 80, aliases: ['тролль'], tags: ['physBurst', 'push'], counters: ['huskar', 'anti_mage', 'faceless_void', 'lifestealer', 'phoenix'], coreBuild: ['phase_boots', 'bfury', 'sange_and_yasha', 'black_king_bar', 'satanic', 'aghanims_shard'] },
+        { id: 96, key: 'centaur', name: 'Centaur Warrunner', slug: 'centaur-warrunner', attr: 'str', roles: [3], dbWr: 51.7, d2ptWr: 52.2, pickRate: 12.5, d2ptRating: 84, aliases: ['кентавр', 'кент'], tags: ['tank', 'stun', 'save'], counters: ['phantom_assassin', 'sniper', 'windrunner', 'arc_warden'], coreBuild: ['phase_boots', 'blink', 'crimson_guard', 'pipe', 'eternal_shroud', 'aghanims_shard'] },
+        { id: 97, key: 'magnataur', name: 'Magnus', slug: 'magnus', attr: 'all_attr', roles: [3, 2], dbWr: 49.5, d2ptWr: 51.8, pickRate: 9.6, d2ptRating: 82, aliases: ['магнус'], tags: ['bkbPierce', 'stun', 'save'], counters: ['chaos_knight', 'meepo', 'phantom_lancer', 'naga_siren'], coreBuild: ['power_treads', 'blink', 'harpoon', 'black_king_bar', 'aghanims_shard', 'refresher'] },
+        { id: 98, key: 'shredder', name: 'Timbersaw', slug: 'timbersaw', attr: 'str', roles: [3, 2], dbWr: 50.2, d2ptWr: 52.6, pickRate: 8.7, d2ptRating: 85, aliases: ['тимбер', 'тимберсоу'], tags: ['tank', 'passive', 'aoeClear', 'magicBurst', 'mobile'], counters: ['chaos_knight', 'phantom_lancer', 'meepo', 'treant', 'wraith_king', 'dragon_knight', 'kunkka'], coreBuild: ['arcane_boots', 'kaya_and_sange', 'eternal_shroud', 'shivas_guard', 'aghanims_shard', 'blink'] },
+        { id: 99, key: 'bristleback', name: 'Bristleback', slug: 'bristleback', attr: 'str', roles: [3, 1], dbWr: 50.8, d2ptWr: 51.5, pickRate: 11.4, d2ptRating: 80, aliases: ['бристл', 'ёж', 'брист', 'bb'], tags: ['tank', 'passive', 'heal', 'physBurst'], counters: ['chaos_knight', 'broodmother', 'lycan', 'arc_warden', 'jakiro'], coreBuild: ['arcane_boots', 'bloodstone', 'aghanims_shard', 'kaya_and_sange', 'eternal_shroud', 'assault'] },
+        { id: 100, key: 'tusk', name: 'Tusk', slug: 'tusk', attr: 'str', roles: [4, 5], dbWr: 50.1, d2ptWr: 52.5, pickRate: 12.6, d2ptRating: 85, aliases: ['туск', 'морж'], tags: ['save', 'bkbPierce', 'stun'], counters: ['legion_commander', 'faceless_void', 'bloodseeker', 'batrider'], coreBuild: ['tranquil_boots', 'blink', 'solar_crest', 'ultimate_scepter', 'force_staff'] },
+        { id: 101, key: 'skywrath_mage', name: 'Skywrath Mage', slug: 'skywrath-mage', attr: 'int', roles: [4, 2], dbWr: 51.0, d2ptWr: 50.8, pickRate: 11.2, d2ptRating: 78, aliases: ['скай', 'петух', 'скаймаг'], tags: ['magicBurst', 'singleTarget'], counters: ['storm_spirit', 'timbersaw', 'morphling', 'ember_spirit', 'enchantress'], coreBuild: ['arcane_boots', 'rod_of_atos', 'phylactery', 'aghanims_shard', 'sheepstick'] },
+        { id: 103, key: 'elder_titan', name: 'Elder Titan', slug: 'elder-titan', attr: 'str', roles: [5, 4, 3], dbWr: 52.7, d2ptWr: 53.5, pickRate: 3.8, d2ptRating: 86, aliases: ['ет', 'титан', 'et'], tags: ['stun', 'aoeClear', 'physBurst'], counters: ['morphling', 'meepo', 'terrorblade', 'phantom_lancer', 'naga_siren'], coreBuild: ['tranquil_boots', 'solar_crest', 'euls', 'aghanims_shard', 'ultimate_scepter'].map(x => x === 'euls' ? 'cyclone' : x) },
+        { id: 104, key: 'legion_commander', name: 'Legion Commander', slug: 'legion-commander', attr: 'str', roles: [3], dbWr: 51.6, d2ptWr: 51.9, pickRate: 17.8, d2ptRating: 84, aliases: ['легионка', 'лк', 'lc'], tags: ['bkbPierce', 'stun', 'singleTarget', 'save', 'tank'], counters: ['anti_mage', 'bristleback', 'slark', 'weaver', 'storm_spirit', 'puck', 'ember_spirit'], coreBuild: ['phase_boots', 'blade_mail', 'blink', 'black_king_bar', 'aghanims_shard', 'nullifier'] },
+        { id: 105, key: 'techies', name: 'Techies', slug: 'techies', attr: 'all_attr', roles: [4, 5], dbWr: 50.4, d2ptWr: 51.0, pickRate: 10.5, d2ptRating: 78, aliases: ['течис', 'минёр'], tags: ['magicBurst', 'aoeClear'], counters: ['monkey_king', 'meepo', 'troll_warlord'], coreBuild: ['arcane_boots', 'glimmer_cape', 'ethereal_blade', 'force_staff', 'aghanims_shard'] },
+        { id: 106, key: 'ember_spirit', name: 'Ember Spirit', slug: 'ember-spirit', attr: 'agi', roles: [2], dbWr: 49.9, d2ptWr: 52.4, pickRate: 12.9, d2ptRating: 86, aliases: ['эмбер'], tags: ['mobile', 'aoeClear', 'magicBurst'], counters: ['phantom_lancer', 'chaos_knight', 'naga_siren', 'meepo', 'terrorblade'], coreBuild: ['phase_boots', 'mage_slayer', 'maelstrom', 'kaya_and_sange', 'black_king_bar', 'shivas_guard'] },
+        { id: 107, key: 'earth_spirit', name: 'Earth Spirit', slug: 'earth-spirit', attr: 'str', roles: [4, 2], dbWr: 49.7, d2ptWr: 52.8, pickRate: 7.4, d2ptRating: 85, aliases: ['земеля'], tags: ['mobile', 'stun', 'save'], counters: ['tinker', 'sniper', 'drow_ranger', 'pudge'], coreBuild: ['tranquil_boots', 'urn_of_shadows', 'spirit_vessel', 'blade_mail', 'black_king_bar'] },
+        { id: 108, key: 'abyssal_underlord', name: 'Underlord', slug: 'underlord', attr: 'str', roles: [3], dbWr: 53.0, d2ptWr: 52.7, pickRate: 6.9, d2ptRating: 86, aliases: ['андерлорд', 'питлорд'], tags: ['tank', 'aoeClear', 'push'], counters: ['phantom_lancer', 'chaos_knight', 'meepo', 'terrorblade', 'naga_siren', 'sven'], coreBuild: ['arcane_boots', 'crimson_guard', 'pipe', 'rod_of_atos', 'guardian_greaves', 'shivas_guard'] },
+        { id: 109, key: 'terrorblade', name: 'Terrorblade', slug: 'terrorblade', attr: 'agi', roles: [1, 3], dbWr: 49.1, d2ptWr: 51.6, pickRate: 6.3, d2ptRating: 80, aliases: ['тб', 'террорблейд', 'tb'], tags: ['illusion', 'push', 'physBurst'], counters: ['anti_mage', 'medusa', 'lifestealer', 'viper', 'doom_bringer'], coreBuild: ['power_treads', 'dragon_lance', 'manta', 'skadi', 'black_king_bar', 'butterfly'] },
+        { id: 110, key: 'phoenix', name: 'Phoenix', slug: 'phoenix', attr: 'str', roles: [4, 5, 3], dbWr: 52.3, d2ptWr: 53.1, pickRate: 8.5, d2ptRating: 87, aliases: ['феникс'], tags: ['heal', 'magicBurst', 'bkbPierce', 'aoeClear'], counters: ['chaos_knight', 'sven', 'wraith_king', 'tiny', 'treant', 'legion_commander'], coreBuild: ['tranquil_boots', 'spirit_vessel', 'shivas_guard', 'aghanims_shard', 'refresher'] },
+        { id: 111, key: 'oracle', name: 'Oracle', slug: 'oracle', attr: 'int', roles: [5], dbWr: 50.8, d2ptWr: 52.9, pickRate: 6.6, d2ptRating: 85, aliases: ['оракл'], tags: ['heal', 'save', 'ghostBuff'], counters: ['dark_seer', 'legion_commander', 'batrider', 'ember_spirit', 'necrophos'], coreBuild: ['arcane_boots', 'aether_lens', 'glimmer_cape', 'blink', 'aghanims_shard'] },
+        { id: 112, key: 'winter_wyvern', name: 'Winter Wyvern', slug: 'winter-wyvern', attr: 'all_attr', roles: [5, 4], dbWr: 50.6, d2ptWr: 52.4, pickRate: 7.7, d2ptRating: 84, aliases: ['виверна', 'вв', 'ww'], tags: ['bkbPierce', 'save', 'heal', 'stun'], counters: ['meepo', 'chaos_knight', 'legion_commander', 'troll_warlord', 'sven', 'void'], coreBuild: ['arcane_boots', 'glimmer_cape', 'blink', 'aether_lens', 'holy_locket'] },
+        { id: 113, key: 'arc_warden', name: 'Arc Warden', slug: 'arc-warden', attr: 'agi', roles: [2, 1], dbWr: 51.4, d2ptWr: 52.2, pickRate: 4.5, d2ptRating: 82, aliases: ['арк', 'арк варден'], tags: ['push', 'evasion', 'magicBurst', 'physBurst'], counters: ['sniper', 'drow_ranger', 'terrorblade', 'huskar'], coreBuild: ['travel_boots', 'hand_of_midas', 'maelstrom', 'gleipnir', 'manta', 'bloodthorn'] },
+        { id: 114, key: 'monkey_king', name: 'Monkey King', slug: 'monkey-king', attr: 'agi', roles: [1, 2, 4], dbWr: 50.4, d2ptWr: 52.7, pickRate: 13.6, d2ptRating: 86, aliases: ['мк', 'манки кинг', 'макака', 'mk'], tags: ['mobile', 'physBurst', 'heal', 'stun'], counters: ['underlord', 'axe', 'mars', 'timbersaw', 'alchemist', 'dragon_knight'], coreBuild: ['power_treads', 'diffusal_blade', 'maelstrom', 'black_king_bar', 'eye_of_skadi', 'disperser'].map(x => x === 'eye_of_skadi' ? 'skadi' : x) },
+        { id: 119, key: 'dark_willow', name: 'Dark Willow', slug: 'dark-willow', attr: 'all_attr', roles: [4, 5], dbWr: 51.5, d2ptWr: 51.9, pickRate: 9.7, d2ptRating: 82, aliases: ['виллоу', 'фея', 'миреска'], tags: ['magicBurst', 'stun', 'ghostBuff'], counters: ['troll_warlord', 'ursa', 'spirit_breaker', 'primal_beast'], coreBuild: ['arcane_boots', 'cyclone', 'blink', 'ultimate_scepter', 'aghanims_shard'] },
+        { id: 120, key: 'pangolier', name: 'Pangolier', slug: 'pangolier', attr: 'all_attr', roles: [2, 3], dbWr: 48.7, d2ptWr: 52.4, pickRate: 7.9, d2ptRating: 84, aliases: ['панго', 'пангольер'], tags: ['mobile', 'stun', 'aoeClear', 'tank'], counters: ['meepo', 'phantom_lancer', 'broodmother', 'chaos_knight', 'visage'], coreBuild: ['arcane_boots', 'diffusal_blade', 'blink', 'aghanims_shard', 'basher', 'disperser'] },
+        { id: 121, key: 'grimstroke', name: 'Grimstroke', slug: 'grimstroke', attr: 'int', roles: [5,
